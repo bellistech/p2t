@@ -22,8 +22,9 @@ type Config struct {
 	Overwrite   bool
 	DryRun      bool
 	Version     bool
-	Unsafe      bool     // bypass Docker sandbox, run directly on host
-	Files       []string // positional file arguments
+	Unsafe        bool     // bypass Docker sandbox, run directly on host
+	PreserveNames bool     // keep original filenames (don't sanitize)
+	Files         []string // positional file arguments
 }
 
 // DefaultWorkers returns the optimal file-level worker count.
@@ -68,6 +69,7 @@ func ParseArgs(args []string) (*Config, error) {
 	fs.BoolVar(&cfg.Overwrite, "overwrite", false, "Overwrite existing output files")
 	fs.BoolVar(&cfg.DryRun, "dry-run", false, "List files without processing")
 	fs.BoolVar(&cfg.Unsafe, "unsafe", false, "Bypass Docker sandbox — run directly on host (NOT RECOMMENDED)")
+	fs.BoolVar(&cfg.PreserveNames, "preserve-names", false, "Keep original filenames (default: sanitize spaces, parens, duplicates)")
 	fs.BoolVar(&cfg.Version, "version", false, "Print version and exit")
 
 	if err := fs.Parse(args); err != nil {

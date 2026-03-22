@@ -143,6 +143,9 @@ func runSandboxed(cfg *config.Config) int {
 	if cfg.Overwrite {
 		dockerArgs = append(dockerArgs, "--overwrite")
 	}
+	if cfg.PreserveNames {
+		dockerArgs = append(dockerArgs, "--preserve-names")
+	}
 
 	if cfg.Verbose && !cfg.JSONOutput {
 		fmt.Fprintf(os.Stderr, "Running in Docker sandbox (use --unsafe to bypass)\n")
@@ -192,15 +195,16 @@ func runDirect(cfg *config.Config) int {
 	}()
 
 	// Scan for PDFs — multiple input modes
+	cleanNames := !cfg.PreserveNames
 	var jobs []queue.Job
 	var err error
 	if cfg.SourceDir != "" {
-		jobs, err = queue.ScanDirectory(cfg.SourceDir, cfg.DestDir, cfg.MaxFileSize)
+		jobs, err = queue.ScanDirectory(cfg.SourceDir, cfg.DestDir, cfg.MaxFileSize, cleanNames)
 	} else if len(cfg.Files) > 0 {
-		jobs, err = scanFiles(cfg.Files, cfg.DestDir, cfg.MaxFileSize)
+		jobs, err = scanFiles(cfg.Files, cfg.DestDir, cfg.MaxFileSize, cleanNames)
 	} else {
 		// Try stdin pipe
-		jobs, err = scanStdin(cfg.DestDir, cfg.MaxFileSize)
+		jobs, err = scanStdin(cfg.DestDir, cfg.MaxFileSize, cleanNames)
 	}
 
 	if err != nil {
@@ -299,14 +303,14 @@ func dryRun(jobs []queue.Job, cfg *config.Config) int {
 	return 0
 }
 
-func scanFiles(files []string, dstDir string, maxSize int64) ([]queue.Job, error) {
+func scanFiles(files []string, dstDir string, maxSize int64, cleanNames bool) ([]queue.Job, error) {
 	var jobs []queue.Job
 	for _, f := range files {
 		absPath, err := filepath.Abs(f)
 		if err != nil {
 			continue
 		}
-		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize)
+		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize, cleanNames)
 		if err != nil {
 			continue
 		}
@@ -315,7 +319,7 @@ func scanFiles(files []string, dstDir string, maxSize int64) ([]queue.Job, error
 	return jobs, nil
 }
 
-func scanStdin(dstDir string, maxSize int64) ([]queue.Job, error) {
+func scanStdin(dstDir string, maxSize int64, cleanNames bool) ([]queue.Job, error) {
 	var jobs []queue.Job
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
@@ -327,7 +331,7 @@ func scanStdin(dstDir string, maxSize int64) ([]queue.Job, error) {
 		if err != nil {
 			continue
 		}
-		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize)
+		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize, cleanNames)
 		if err != nil {
 			continue
 		}

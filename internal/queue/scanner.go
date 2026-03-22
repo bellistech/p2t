@@ -12,7 +12,8 @@ import (
 
 // ScanDirectory finds all PDFs in srcDir and creates Jobs targeting dstDir.
 // Skips symlinks, non-PDF files, hidden files, and files exceeding maxSize.
-func ScanDirectory(srcDir, dstDir string, maxSize int64) ([]Job, error) {
+// If cleanNames is true, output filenames are sanitized (spaces, parens, duplicates removed).
+func ScanDirectory(srcDir, dstDir string, maxSize int64, cleanNames bool) ([]Job, error) {
 	srcDir = filepath.Clean(srcDir)
 	dstDir = filepath.Clean(dstDir)
 
@@ -23,7 +24,7 @@ func ScanDirectory(srcDir, dstDir string, maxSize int64) ([]Job, error) {
 
 	// If srcDir is a single file, treat it directly
 	if !info.IsDir() {
-		return scanSingleFile(srcDir, dstDir, maxSize)
+		return scanSingleFile(srcDir, dstDir, maxSize, cleanNames)
 	}
 
 	var jobs []Job
@@ -56,7 +57,7 @@ func ScanDirectory(srcDir, dstDir string, maxSize int64) ([]Job, error) {
 			return nil // skip invalid files
 		}
 
-		outPath, err := pdfutil.SanitizeOutputPath(path, srcDir, dstDir)
+		outPath, err := sanitizeOutput(path, srcDir, dstDir, cleanNames)
 		if err != nil {
 			return nil // skip unsafe paths
 		}
@@ -81,9 +82,9 @@ func ScanDirectory(srcDir, dstDir string, maxSize int64) ([]Job, error) {
 	return jobs, nil
 }
 
-func scanSingleFile(path, dstDir string, maxSize int64) ([]Job, error) {
+func scanSingleFile(path, dstDir string, maxSize int64, cleanNames bool) ([]Job, error) {
 	srcDir := filepath.Dir(path)
-	outPath, err := pdfutil.SanitizeOutputPath(path, srcDir, dstDir)
+	outPath, err := sanitizeOutput(path, srcDir, dstDir, cleanNames)
 	if err != nil {
 		return nil, fmt.Errorf("sanitize output path: %w", err)
 	}
@@ -93,4 +94,11 @@ func scanSingleFile(path, dstDir string, maxSize int64) ([]Job, error) {
 		OutputPath: outPath,
 		MaxSize:    maxSize,
 	}}, nil
+}
+
+func sanitizeOutput(inputPath, srcDir, dstDir string, cleanNames bool) (string, error) {
+	if cleanNames {
+		return pdfutil.SanitizeOutputPathClean(inputPath, srcDir, dstDir)
+	}
+	return pdfutil.SanitizeOutputPath(inputPath, srcDir, dstDir)
 }

@@ -13,7 +13,7 @@ func TestScanDirectory_FindsPDFs(t *testing.T) {
 		t.Skip("testdata not found")
 	}
 
-	jobs, err := ScanDirectory(srcDir, t.TempDir(), 1<<30)
+	jobs, err := ScanDirectory(srcDir, t.TempDir(), 1<<30, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -27,7 +27,7 @@ func TestScanDirectory_SkipsNonPDF(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "readme.txt"), []byte("hello"), 0644)
 	os.WriteFile(filepath.Join(tmpDir, "data.csv"), []byte("a,b,c"), 0644)
 
-	jobs, err := ScanDirectory(tmpDir, t.TempDir(), 1<<30)
+	jobs, err := ScanDirectory(tmpDir, t.TempDir(), 1<<30, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestScanDirectory_SkipsHidden(t *testing.T) {
 	data, _ := os.ReadFile(findTestPDF(t))
 	os.WriteFile(filepath.Join(hiddenDir, "secret.pdf"), data, 0644)
 
-	jobs, err := ScanDirectory(tmpDir, t.TempDir(), 1<<30)
+	jobs, err := ScanDirectory(tmpDir, t.TempDir(), 1<<30, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestScanDirectory_SkipsSymlinks(t *testing.T) {
 	link := filepath.Join(tmpDir, "link.pdf")
 	os.Symlink(pdf, link)
 
-	jobs, err := ScanDirectory(tmpDir, t.TempDir(), 1<<30)
+	jobs, err := ScanDirectory(tmpDir, t.TempDir(), 1<<30, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestScanDirectory_SkipsSymlinks(t *testing.T) {
 }
 
 func TestScanDirectory_EmptyDir(t *testing.T) {
-	jobs, err := ScanDirectory(t.TempDir(), t.TempDir(), 1<<30)
+	jobs, err := ScanDirectory(t.TempDir(), t.TempDir(), 1<<30, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestScanDirectory_EmptyDir(t *testing.T) {
 }
 
 func TestScanDirectory_NonexistentDir(t *testing.T) {
-	_, err := ScanDirectory("/nonexistent/dir", t.TempDir(), 1<<30)
+	_, err := ScanDirectory("/nonexistent/dir", t.TempDir(), 1<<30, false)
 	if err == nil {
 		t.Fatal("expected error for nonexistent directory")
 	}
@@ -87,7 +87,7 @@ func TestScanDirectory_NonexistentDir(t *testing.T) {
 
 func TestScanDirectory_SingleFile(t *testing.T) {
 	pdf := findTestPDF(t)
-	jobs, err := ScanDirectory(pdf, t.TempDir(), 1<<30)
+	jobs, err := ScanDirectory(pdf, t.TempDir(), 1<<30, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestScanDirectory_MaxSizeFilter(t *testing.T) {
 	}
 
 	// Set max to 1 byte — should skip all files
-	jobs, err := ScanDirectory(srcDir, t.TempDir(), 1)
+	jobs, err := ScanDirectory(srcDir, t.TempDir(), 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
