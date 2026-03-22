@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -62,12 +64,15 @@ func run(args []string) int {
 		os.Exit(1)
 	}()
 
-	// Scan for PDFs
+	// Scan for PDFs — multiple input modes
 	var jobs []queue.Job
 	if cfg.SourceDir != "" {
 		jobs, err = queue.ScanDirectory(cfg.SourceDir, cfg.DestDir, cfg.MaxFileSize)
 	} else if len(cfg.Files) > 0 {
 		jobs, err = scanFiles(cfg.Files, cfg.DestDir, cfg.MaxFileSize)
+	} else {
+		// Try stdin pipe
+		jobs, err = scanStdin(cfg.DestDir, cfg.MaxFileSize)
 	}
 
 	if err != nil {
@@ -180,6 +185,27 @@ func scanFiles(files []string, dstDir string, maxSize int64) ([]queue.Job, error
 		jobs = append(jobs, fileJobs...)
 	}
 	return jobs, nil
+}
+
+func scanStdin(dstDir string, maxSize int64) ([]queue.Job, error) {
+	var jobs []queue.Job
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		absPath, err := filepath.Abs(line)
+		if err != nil {
+			continue
+		}
+		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize)
+		if err != nil {
+			continue
+		}
+		jobs = append(jobs, fileJobs...)
+	}
+	return jobs, scanner.Err()
 }
 
 func checkTools() error {
