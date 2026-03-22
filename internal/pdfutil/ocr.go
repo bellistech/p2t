@@ -39,6 +39,7 @@ func OCRPage(ctx context.Context, pdfPath string, pageNum int) ([]byte, error) {
 		pdfPath,
 		imgPrefix,
 	)
+	ApplyLimitsToExtraction(renderCmd)
 
 	var renderStderr bytes.Buffer
 	renderCmd.Stderr = &renderStderr
@@ -60,6 +61,7 @@ func OCRPage(ctx context.Context, pdfPath string, pageNum int) ([]byte, error) {
 		matches[0],
 		"stdout",
 	)
+	ApplyLimitsToExtraction(ocrCmd)
 	ocrCmd.Stdout = &ocrStdout
 	ocrCmd.Stderr = &ocrStderr
 

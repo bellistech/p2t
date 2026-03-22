@@ -30,6 +30,7 @@ func ExtractPageText(ctx context.Context, path string, pageNum int) ([]byte, err
 		path,
 		"-",
 	)
+	ApplyLimitsToExtraction(cmd)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -59,6 +60,7 @@ func ExtractAllText(ctx context.Context, path string) ([]byte, error) {
 		path,
 		"-",
 	)
+	ApplyLimitsToExtraction(cmd)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

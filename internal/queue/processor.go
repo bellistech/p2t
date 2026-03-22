@@ -50,25 +50,13 @@ func ProcessFile(ctx context.Context, job Job, pageWorkers int) Result {
 		}
 	}
 
-	// Atomic write: write to .tmp, then rename (BlackMage T6)
-	tmpPath := job.OutputPath + ".tmp"
-	if err := os.WriteFile(tmpPath, extraction.Text, 0644); err != nil {
-		os.Remove(tmpPath) // cleanup on error
+	// Atomic write (BlackMage T6: .tmp → sync → rename)
+	if err := pdfutil.AtomicWriteFile(job.OutputPath, extraction.Text, 0644); err != nil {
 		return Result{
 			Job:      job,
 			Status:   StatusFailed,
 			Duration: time.Since(start),
-			Error:    fmt.Errorf("write temp file: %w", err),
-		}
-	}
-
-	if err := os.Rename(tmpPath, job.OutputPath); err != nil {
-		os.Remove(tmpPath) // cleanup on error
-		return Result{
-			Job:      job,
-			Status:   StatusFailed,
-			Duration: time.Since(start),
-			Error:    fmt.Errorf("atomic rename: %w", err),
+			Error:    fmt.Errorf("atomic write: %w", err),
 		}
 	}
 

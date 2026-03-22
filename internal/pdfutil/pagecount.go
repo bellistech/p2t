@@ -27,6 +27,7 @@ func GetPageCount(ctx context.Context, path string) (int, error) {
 	}
 
 	cmd := exec.CommandContext(ctx, "pdfinfo", path)
+	ApplyLimitsToExtraction(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrPdfinfo, err)
