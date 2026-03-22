@@ -1,0 +1,433 @@
+.\" pdf2txt — High-Performance PDF to Text Converter
+.\" Manual page for pdf2txt(1)
+.\"
+.TH PDF2TXT 1 "March 2026" "pdf2txt v1.0.0" "User Commands"
+.
+.SH NAME
+pdf2txt \- extract text from PDF files with parallel processing and OCR fallback
+.
+.SH SYNOPSIS
+.B pdf2txt
+.RB [ \-\-source
+.IR DIR ]
+.B \-\-dest
+.I DIR
+.RI [ OPTIONS ]
+.br
+.B pdf2txt
+.B \-\-dest
+.I DIR
+.I FILE
+.RI [ FILE... ]
+.br
+.B pdf2txt
+.B \-\-version
+.br
+.B pdf2txt
+.B \-\-help
+.
+.SH DESCRIPTION
+.B pdf2txt
+extracts text content from PDF files using
+.BR pdftotext (1)
+from poppler-utils, with automatic
+.BR tesseract (1)
+OCR fallback for scanned or image-only pages.
+.PP
+Files are processed concurrently via a bounded worker pool.
+Within each file, pages are extracted in parallel and reassembled in order.
+.PP
+By default, all processing runs inside a hardened Docker container
+with no network access, a read-only filesystem, dropped capabilities,
+and bounded resource limits.
+The
+.B \-\-unsafe
+flag bypasses the Docker sandbox and runs directly on the host.
+This is
+.B NOT RECOMMENDED
+for untrusted input.
+.
+.SH OPTIONS
+.TP
+.BI \-\-source " DIR"
+Source directory containing PDF files.
+Scanned recursively; hidden files and symlinks are skipped.
+.TP
+.BI \-\-dest " DIR"
+Destination directory for text output.
+Directory structure from source is preserved.
+.B Required.
+.TP
+.BI \-\-workers " N"
+Number of file-level worker goroutines.
+Default:
+.BR runtime.NumCPU() .
+.TP
+.BI \-\-page\-workers " N"
+Number of page-level workers per file.
+Default:
+.BR "min(NumCPU()/2, 4)" .
+.TP
+.BI \-\-max\-size " MB"
+Skip files larger than
+.I MB
+megabytes.
+Default: 1024 (1\ GB).
+.TP
+.BI \-\-ocr " BOOL"
+Enable or disable Tesseract OCR fallback for pages yielding no text.
+Default:
+.BR true .
+Use
+.B \-\-ocr=false
+to disable.
+.TP
+.BI \-\-ocr\-lang " LANG"
+Tesseract language code for OCR.
+Default:
+.BR eng .
+Multiple languages:
+.BR "eng+deu+fra" .
+.TP
+.BI \-\-ocr\-dpi " DPI"
+DPI for rendering PDF pages to images before OCR.
+Default:
+.BR 300 .
+Lower values (150) are faster but less accurate.
+.TP
+.B \-\-verbose
+Print per-file progress to stderr.
+.TP
+.B \-\-json
+Emit a JSON summary report to stdout upon completion.
+.TP
+.B \-\-dry\-run
+List files that would be processed without performing any conversion.
+.TP
+.B \-\-overwrite
+Overwrite existing output files.
+Without this flag, existing files are overwritten silently
+(future versions may change this behavior).
+.TP
+.B \-\-preserve\-names
+Keep original filenames in output.
+By default, filenames are sanitized: spaces become underscores,
+macOS duplicate suffixes like
+.I " (1)"
+and
+.I " copy"
+are removed,
+and runs of underscores are collapsed.
+.TP
+.B \-\-unsafe
+Bypass Docker sandbox and run directly on the host.
+.B NOT RECOMMENDED
+for processing untrusted PDF files.
+Required for stdin pipe input mode.
+.TP
+.B \-\-version
+Print version string and exit.
+.TP
+.BR \-\-help ", " \-h ", " \-help ", " /? ", " /help
+Display usage information and exit.
+.
+.SH INPUT MODES
+.TP
+.B Directory scan
+.B pdf2txt \-\-source
+.I DIR
+.B \-\-dest
+.I DIR
+.br
+Recursively finds all
+.I *.pdf
+files in
+.IR DIR .
+Skips hidden files, symlinks, non-PDF files, and files exceeding
+.BR \-\-max\-size .
+.TP
+.B Positional files
+.B pdf2txt \-\-dest
+.I DIR
+.I FILE
+.RI [ FILE... ]
+.br
+Processes named files.
+.TP
+.B Stdin pipe
+.I command
+.B | pdf2txt \-\-unsafe \-\-dest
+.I DIR
+.br
+Reads file paths from stdin, one per line.
+Requires
+.BR \-\-unsafe ;
+not available in Docker sandbox mode.
+.
+.SH OUTPUT FORMAT
+.PP
+For each input file
+.IR source/path/to/document.pdf ,
+a corresponding output file
+.I dest/path/to/document.txt
+is created, preserving directory structure.
+.PP
+Output filenames are sanitized by default (see
+.BR \-\-preserve\-names ).
+.PP
+Text is extracted as UTF-8 with Unix line endings.
+Pages are concatenated in order with no explicit page separators.
+.PP
+With
+.BR \-\-json ,
+a summary report is written to stdout:
+.PP
+.RS
+.nf
+{
+  "total_files": 58,
+  "succeeded": 58,
+  "failed": 0,
+  "skipped": 0,
+  "total_pages": 471,
+  "ocr_pages": 2,
+  "total_bytes": 996503,
+  "duration": 13750000000
+}
+.fi
+.RE
+.PP
+Duration is in nanoseconds.
+.
+.SH EXIT STATUS
+.TP
+.B 0
+All files processed successfully.
+.TP
+.B 1
+Partial success: some files processed, some failed.
+.TP
+.B 2
+Total failure: no files could be processed.
+.TP
+.B 3
+Configuration or environment error (missing tools, bad arguments).
+.
+.SH SECURITY
+.SS Docker Sandbox (Default)
+.PP
+All processing runs inside a hardened Docker container:
+.PP
+.RS
+.nf
+docker run --rm \\
+  --network=none \\
+  --read-only \\
+  --cap-drop=ALL \\
+  --security-opt=no-new-privileges \\
+  --memory=2g --memory-swap=2g \\
+  --cpus=4 --pids-limit=100 \\
+  --tmpfs /tmp:rw,noexec,nosuid,size=512m \\
+  -v SOURCE:/input:ro \\
+  -v DEST:/output:rw \\
+  pdf2txt:latest
+.fi
+.RE
+.PP
+This ensures that a malicious PDF exploiting vulnerabilities in
+.BR pdftotext (1)
+or
+.BR tesseract (1)
+cannot access the network, modify the filesystem,
+escalate privileges, or persist across runs.
+.SS Input Validation
+.PP
+All PDF files are validated before processing:
+.IP \(bu 2
+Magic bytes:
+.B %PDF
+header required.
+.IP \(bu 2
+Symlinks rejected via
+.BR lstat (2).
+.IP \(bu 2
+Path traversal prevented via
+.BR filepath.Rel
+with prefix check.
+.IP \(bu 2
+File size bounded by
+.BR \-\-max\-size .
+.SS Process Isolation
+.PP
+Child processes (pdftotext, pdftoppm, tesseract) run with:
+.IP \(bu 2
+.B Pdeathsig=SIGKILL
+(Linux): child dies if parent dies.
+.IP \(bu 2
+Context-based timeouts via
+.BR context.WithTimeout .
+.IP \(bu 2
+Arguments passed as arrays to
+.BR exec.CommandContext ;
+no shell invocation.
+.SS Atomic Output
+.PP
+Output files are written atomically:
+write to
+.IR path.tmp ,
+.BR fsync (2),
+then
+.BR rename (2).
+Prevents orphan or partial files on crash.
+.
+.SH PERFORMANCE
+.PP
+Text extraction is I/O-bound (pdftotext) and CPU-bound (OCR).
+.PP
+.RS
+.nf
+Text-only PDF:  ~6ms/page extraction
+OCR fallback:   ~2-5s/page (Tesseract-dependent)
+Parallelism:    File-level (--workers) + page-level (--page-workers)
+Memory:         Bounded by worker count; ~2KB/page buffered
+.fi
+.RE
+.PP
+Worker counts are auto-tuned from
+.BR runtime.NumCPU() .
+For I/O-heavy workloads, increase
+.BR \-\-workers .
+For CPU-heavy OCR workloads, increase
+.BR \-\-page\-workers .
+.
+.SH EXAMPLES
+.PP
+Convert a directory of PDFs (Docker sandbox):
+.PP
+.RS
+.nf
+$ pdf2txt --source ./documents/ --dest ./text-output/
+.fi
+.RE
+.PP
+Verbose progress with tuned workers:
+.PP
+.RS
+.nf
+$ pdf2txt --source ./pdfs/ --dest ./out/ --verbose --workers 8
+.fi
+.RE
+.PP
+Single file conversion:
+.PP
+.RS
+.nf
+$ pdf2txt --dest ./out/ quarterly-report.pdf
+.fi
+.RE
+.PP
+Dry run preview:
+.PP
+.RS
+.nf
+$ pdf2txt --source ./pdfs/ --dest ./out/ --dry-run
+Dry run: 58 files would be processed
+
+  documents/report.pdf → text-output/report.txt
+  documents/invoice.pdf → text-output/invoice.txt
+  ...
+.fi
+.RE
+.PP
+JSON output for CI/CD pipelines:
+.PP
+.RS
+.nf
+$ pdf2txt --source ./pdfs/ --dest ./out/ --json | jq .succeeded
+58
+.fi
+.RE
+.PP
+Pipe from find (requires --unsafe):
+.PP
+.RS
+.nf
+$ find /archive -name "*.pdf" -mtime -30 | pdf2txt --unsafe --dest ./out/
+.fi
+.RE
+.PP
+Disable OCR for speed:
+.PP
+.RS
+.nf
+$ pdf2txt --source ./text-pdfs/ --dest ./out/ --ocr=false
+.fi
+.RE
+.
+.SH FILES
+.TP
+.I Dockerfile
+Multi-stage build: Go compilation, then minimal Alpine runtime with
+poppler-utils and tesseract-ocr.
+.TP
+.I pdf2txt-sandbox
+Shell wrapper for
+.B docker run
+with all hardening flags.
+.TP
+.I docker-compose.yml
+Compose configuration for convenience.
+.
+.SH DEPENDENCIES
+.SS Runtime (Docker sandbox mode)
+.IP \(bu 2
+Docker Engine
+.SS Runtime (--unsafe mode)
+.IP \(bu 2
+.BR pdftotext (1)
+and
+.BR pdfinfo (1)
+from poppler-utils
+.IP \(bu 2
+.BR pdftoppm (1)
+from poppler-utils (for OCR rendering)
+.IP \(bu 2
+.BR tesseract (1)
+from tesseract-ocr (optional, for OCR fallback)
+.SS Build
+.IP \(bu 2
+Go 1.22+ (stdlib only, zero external Go dependencies)
+.
+.SH STANDARDS
+.PP
+PDF input conforms to ISO 32000-1:2008 (PDF 1.7) and ISO 32000-2:2020 (PDF 2.0)
+as supported by
+.BR pdftotext (1).
+.PP
+Text output is UTF-8 (RFC 3629) with Unix line endings (LF).
+.PP
+JSON output conforms to RFC 8259.
+.PP
+Docker security follows CIS Docker Benchmark v1.6.0 recommendations:
+container runs as non-root, capabilities dropped, network disabled,
+filesystem read-only.
+.
+.SH BUGS
+.PP
+Report bugs at:
+.I https://github.com/bellistech/pdf2txt/issues
+.
+.SH AUTHOR
+.PP
+Stevie Bellis — https://bellis.tech
+.
+.SH COPYRIGHT
+.PP
+MIT License.
+.
+.SH SEE ALSO
+.BR pdftotext (1),
+.BR pdfinfo (1),
+.BR tesseract (1),
+.BR docker (1),
+.BR docker-run (1)

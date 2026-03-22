@@ -24,8 +24,22 @@ func main() {
 }
 
 func run(args []string) int {
+	// Intercept help flags before flag.Parse — support all common conventions
+	if len(args) > 0 {
+		switch args[0] {
+		case "-h", "-help", "--help", "/?", "/help", "help":
+			printUsage()
+			return 0
+		}
+	}
+
 	cfg, err := config.ParseArgs(args)
 	if err != nil {
+		// flag.ErrHelp is returned for -help/--help that slip through
+		if err.Error() == "flag: help requested" {
+			printUsage()
+			return 0
+		}
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return 3
 	}
@@ -352,4 +366,133 @@ func checkTools() error {
 
 func findExecutable(name string) (string, error) {
 	return exec.LookPath(name)
+}
+
+func printUsage() {
+	fmt.Fprintf(os.Stdout, `pdf2txt %s — High-Performance PDF to Text Converter
+
+SYNOPSIS
+    pdf2txt --source DIR --dest DIR [OPTIONS]
+    pdf2txt --dest DIR FILE [FILE...]
+    pdf2txt --dest DIR < filelist.txt
+    pdf2txt --version
+    pdf2txt --help
+
+DESCRIPTION
+    pdf2txt extracts text from PDF files using pdftotext (poppler-utils) with
+    automatic Tesseract OCR fallback for scanned or image-only pages. Files
+    are processed concurrently via a bounded worker pool with page-level
+    parallelism within each file.
+
+    By default, all processing runs inside a hardened Docker container with
+    no network access, a read-only filesystem, dropped capabilities, and
+    resource limits. Use --unsafe to bypass the sandbox (NOT RECOMMENDED for
+    untrusted input).
+
+SECURITY MODEL
+    Default (Docker sandbox):
+        --network=none          No network access
+        --read-only             Immutable root filesystem
+        --cap-drop=ALL          All Linux capabilities dropped
+        --no-new-privileges     Cannot escalate via setuid/setgid
+        --memory=2g             Bounded memory (configurable)
+        --pids-limit=100        Fork bomb prevention
+        Input mounted :ro       Cannot modify source files
+        Container destroyed     No persistent state (--rm)
+
+    --unsafe mode:
+        Process limits          Pdeathsig, bounded workers
+        PDF validation          Magic bytes, symlink rejection, size limits
+        Path traversal          Prevented via filepath.Rel + prefix check
+        Atomic writes           .tmp → fsync → rename (no orphan files)
+        No shell injection      exec.CommandContext only, args as array
+
+INPUT MODES
+    --source DIR               Recursively scan directory for *.pdf files
+    FILE [FILE...]             Process named files (positional arguments)
+    stdin pipe                 Read file paths from stdin, one per line
+                               (requires --unsafe; not available in sandbox)
+
+OUTPUT
+    Text files are written to --dest with the same relative directory
+    structure as the source, with .pdf extension changed to .txt.
+
+    Output filenames are sanitized by default:
+        Spaces         → underscores
+        " (1)", " (2)" → removed (macOS duplicate suffixes)
+        " copy"        → removed
+        " - "          → underscore
+    Use --preserve-names to keep original filenames.
+
+OPTIONS
+    --source DIR          Source directory containing PDF files
+    --dest DIR            Destination directory for .txt output (REQUIRED)
+    --workers N           File-level worker count (default: NumCPU)
+    --page-workers N      Page-level workers per file (default: NumCPU/2, max 4)
+    --max-size MB         Skip files larger than MB megabytes (default: 1024)
+    --ocr                 Enable OCR fallback for empty pages (default: true)
+    --ocr=false           Disable OCR fallback
+    --ocr-lang LANG       Tesseract language code (default: eng)
+    --ocr-dpi DPI         Render DPI for OCR pages (default: 300)
+    --verbose             Print progress to stderr
+    --json                Machine-readable JSON output to stdout
+    --dry-run             List files that would be processed, then exit
+    --overwrite           Overwrite existing output files
+    --preserve-names      Keep original filenames (skip sanitization)
+    --unsafe              Bypass Docker sandbox (NOT RECOMMENDED)
+    --version             Print version and exit
+    --help, -h            Show this help message
+
+EXIT CODES
+    0    All files processed successfully
+    1    Partial success — some files failed, others succeeded
+    2    Total failure — no files could be processed
+    3    Configuration or environment error
+
+EXAMPLES
+    Convert a directory of PDFs:
+        $ pdf2txt --source ./documents/ --dest ./text-output/
+
+    Convert with verbose progress:
+        $ pdf2txt --source ./pdfs/ --dest ./out/ --verbose
+
+    Single file:
+        $ pdf2txt --dest ./out/ report.pdf
+
+    Multiple files:
+        $ pdf2txt --dest ./out/ file1.pdf file2.pdf file3.pdf
+
+    Dry run (preview without converting):
+        $ pdf2txt --source ./pdfs/ --dest ./out/ --dry-run
+
+    JSON output for scripting:
+        $ pdf2txt --source ./pdfs/ --dest ./out/ --json
+
+    Pipe from find:
+        $ find /data -name "*.pdf" | pdf2txt --unsafe --dest ./out/
+
+    Disable OCR for faster processing:
+        $ pdf2txt --source ./pdfs/ --dest ./out/ --ocr=false
+
+    Tune worker count:
+        $ pdf2txt --source ./pdfs/ --dest ./out/ --workers 16 --page-workers 2
+
+    Keep original filenames:
+        $ pdf2txt --source ./pdfs/ --dest ./out/ --preserve-names
+
+    Unsafe mode (no Docker, direct host execution):
+        $ pdf2txt --unsafe --source ./pdfs/ --dest ./out/
+
+ENVIRONMENT
+    Requires Docker for default (safe) mode.
+    Requires pdftotext, pdfinfo (poppler-utils) for --unsafe mode.
+    Optional: tesseract-ocr for OCR fallback.
+
+SEE ALSO
+    pdf2txt(1), pdftotext(1), pdfinfo(1), tesseract(1), docker(1)
+
+AUTHOR
+    Stevie Bellis — https://github.com/bellistech/pdf2txt
+
+`, version)
 }
