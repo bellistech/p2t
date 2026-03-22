@@ -40,6 +40,133 @@ func run(args []string) int {
 		return 3
 	}
 
+	// Default mode: run inside Docker sandbox
+	// --unsafe bypasses the sandbox and runs directly on the host
+	if !cfg.Unsafe {
+		return runSandboxed(cfg)
+	}
+
+	return runDirect(cfg)
+}
+
+// runSandboxed launches the conversion inside a hardened Docker container.
+// No network, read-only fs, dropped caps, resource limits, non-root user.
+func runSandboxed(cfg *config.Config) int {
+	// Verify Docker is available
+	if _, err := exec.LookPath("docker"); err != nil {
+		fmt.Fprintln(os.Stderr, "Error: Docker is required for safe mode (default).")
+		fmt.Fprintln(os.Stderr, "       Install Docker, or use --unsafe to run directly on the host.")
+		fmt.Fprintln(os.Stderr, "       WARNING: --unsafe processes untrusted PDFs without isolation.")
+		return 3
+	}
+
+	// Resolve source and dest to absolute paths for bind mounts
+	var srcAbs, dstAbs string
+	var err error
+
+	if cfg.SourceDir != "" {
+		srcAbs, err = filepath.Abs(cfg.SourceDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error resolving source path: %v\n", err)
+			return 3
+		}
+	} else if len(cfg.Files) > 0 {
+		// For positional files, use the directory of the first file as source
+		srcAbs, err = filepath.Abs(filepath.Dir(cfg.Files[0]))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error resolving file path: %v\n", err)
+			return 3
+		}
+	} else {
+		fmt.Fprintln(os.Stderr, "Error: --source or file arguments required for sandbox mode.")
+		fmt.Fprintln(os.Stderr, "       Stdin pipe is only supported with --unsafe.")
+		return 3
+	}
+
+	dstAbs, err = filepath.Abs(cfg.DestDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error resolving dest path: %v\n", err)
+		return 3
+	}
+
+	// Ensure dest directory exists on host
+	if err := os.MkdirAll(dstAbs, 0755); err != nil {
+		fmt.Fprintf(os.Stderr, "Error creating dest directory: %v\n", err)
+		return 3
+	}
+
+	// Build docker run command
+	dockerArgs := []string{
+		"run", "--rm",
+		"--network=none",
+		"--read-only",
+		"--cap-drop=ALL",
+		"--security-opt=no-new-privileges",
+		"--memory=2g",
+		"--memory-swap=2g",
+		"--cpus=4",
+		"--pids-limit=100",
+		"--tmpfs", "/tmp:rw,noexec,nosuid,size=512m",
+		"-v", srcAbs + ":/input:ro",
+		"-v", dstAbs + ":/output:rw",
+		"pdf2txt:latest",
+		"--source", "/input",
+		"--dest", "/output",
+		"--unsafe", // inside container, run direct (no nested Docker)
+	}
+
+	// Forward relevant flags to the container
+	if cfg.Workers > 0 {
+		dockerArgs = append(dockerArgs, "--workers", fmt.Sprintf("%d", cfg.Workers))
+	}
+	if cfg.PageWorkers > 0 {
+		dockerArgs = append(dockerArgs, "--page-workers", fmt.Sprintf("%d", cfg.PageWorkers))
+	}
+	if cfg.Verbose {
+		dockerArgs = append(dockerArgs, "--verbose")
+	}
+	if cfg.JSONOutput {
+		dockerArgs = append(dockerArgs, "--json")
+	}
+	if cfg.DryRun {
+		dockerArgs = append(dockerArgs, "--dry-run")
+	}
+	if !cfg.OCREnabled {
+		dockerArgs = append(dockerArgs, "--ocr=false")
+	}
+	if cfg.OCRLanguage != "eng" {
+		dockerArgs = append(dockerArgs, "--ocr-lang", cfg.OCRLanguage)
+	}
+	if cfg.OCRDpi != 300 {
+		dockerArgs = append(dockerArgs, "--ocr-dpi", fmt.Sprintf("%d", cfg.OCRDpi))
+	}
+	if cfg.Overwrite {
+		dockerArgs = append(dockerArgs, "--overwrite")
+	}
+
+	if cfg.Verbose && !cfg.JSONOutput {
+		fmt.Fprintf(os.Stderr, "Running in Docker sandbox (use --unsafe to bypass)\n")
+	}
+
+	cmd := exec.Command("docker", dockerArgs...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+
+	if err := cmd.Run(); err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			return exitErr.ExitCode()
+		}
+		fmt.Fprintf(os.Stderr, "Error running Docker: %v\n", err)
+		return 2
+	}
+
+	return 0
+}
+
+// runDirect runs the conversion directly on the host without Docker isolation.
+// This is the --unsafe path.
+func runDirect(cfg *config.Config) int {
 	// Check tool availability
 	if err := checkTools(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -66,6 +193,7 @@ func run(args []string) int {
 
 	// Scan for PDFs — multiple input modes
 	var jobs []queue.Job
+	var err error
 	if cfg.SourceDir != "" {
 		jobs, err = queue.ScanDirectory(cfg.SourceDir, cfg.DestDir, cfg.MaxFileSize)
 	} else if len(cfg.Files) > 0 {

@@ -22,6 +22,7 @@ type Config struct {
 	Overwrite   bool
 	DryRun      bool
 	Version     bool
+	Unsafe      bool     // bypass Docker sandbox, run directly on host
 	Files       []string // positional file arguments
 }
 
@@ -66,6 +67,7 @@ func ParseArgs(args []string) (*Config, error) {
 	fs.BoolVar(&cfg.JSONOutput, "json", false, "JSON output format")
 	fs.BoolVar(&cfg.Overwrite, "overwrite", false, "Overwrite existing output files")
 	fs.BoolVar(&cfg.DryRun, "dry-run", false, "List files without processing")
+	fs.BoolVar(&cfg.Unsafe, "unsafe", false, "Bypass Docker sandbox — run directly on host (NOT RECOMMENDED)")
 	fs.BoolVar(&cfg.Version, "version", false, "Print version and exit")
 
 	if err := fs.Parse(args); err != nil {

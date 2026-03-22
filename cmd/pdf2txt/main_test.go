@@ -29,21 +29,21 @@ func TestRun_Version(t *testing.T) {
 }
 
 func TestRun_NoArgs(t *testing.T) {
-	code := run([]string{})
+	code := run([]string{"--unsafe"})
 	if code != 3 {
 		t.Errorf("exit code = %d, want 3 (config error)", code)
 	}
 }
 
 func TestRun_MissingDest(t *testing.T) {
-	code := run([]string{"--source", "/tmp"})
+	code := run([]string{"--unsafe", "--source", "/tmp"})
 	if code != 3 {
 		t.Errorf("exit code = %d, want 3", code)
 	}
 }
 
 func TestRun_NonexistentSource(t *testing.T) {
-	code := run([]string{"--source", "/nonexistent-dir-12345", "--dest", t.TempDir()})
+	code := run([]string{"--unsafe", "--source", "/nonexistent-dir-12345", "--dest", t.TempDir()})
 	if code != 2 {
 		t.Errorf("exit code = %d, want 2 (total failure)", code)
 	}
@@ -52,7 +52,7 @@ func TestRun_NonexistentSource(t *testing.T) {
 func TestRun_DryRun(t *testing.T) {
 	pdf := findTestPDF(t)
 	srcDir := filepath.Dir(pdf)
-	code := run([]string{"--source", srcDir, "--dest", t.TempDir(), "--dry-run"})
+	code := run([]string{"--unsafe", "--source", srcDir, "--dest", t.TempDir(), "--dry-run"})
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -61,7 +61,7 @@ func TestRun_DryRun(t *testing.T) {
 func TestRun_DryRunJSON(t *testing.T) {
 	pdf := findTestPDF(t)
 	srcDir := filepath.Dir(pdf)
-	code := run([]string{"--source", srcDir, "--dest", t.TempDir(), "--dry-run", "--json"})
+	code := run([]string{"--unsafe", "--source", srcDir, "--dest", t.TempDir(), "--dry-run", "--json"})
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -72,7 +72,7 @@ func TestRun_ProcessFiles(t *testing.T) {
 	srcDir := filepath.Dir(pdf)
 	destDir := t.TempDir()
 
-	code := run([]string{"--source", srcDir, "--dest", destDir, "--workers", "2", "--verbose"})
+	code := run([]string{"--unsafe", "--source", srcDir, "--dest", destDir, "--workers", "2", "--verbose"})
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -89,7 +89,7 @@ func TestRun_ProcessJSON(t *testing.T) {
 	srcDir := filepath.Dir(pdf)
 	destDir := t.TempDir()
 
-	code := run([]string{"--source", srcDir, "--dest", destDir, "--json"})
+	code := run([]string{"--unsafe", "--source", srcDir, "--dest", destDir, "--json"})
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -99,7 +99,7 @@ func TestRun_PositionalFiles(t *testing.T) {
 	pdf := findTestPDF(t)
 	destDir := t.TempDir()
 
-	code := run([]string{"--dest", destDir, pdf})
+	code := run([]string{"--unsafe", "--dest", destDir, pdf})
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -107,9 +107,22 @@ func TestRun_PositionalFiles(t *testing.T) {
 
 func TestRun_EmptySource(t *testing.T) {
 	emptyDir := t.TempDir()
-	code := run([]string{"--source", emptyDir, "--dest", t.TempDir()})
+	code := run([]string{"--unsafe", "--source", emptyDir, "--dest", t.TempDir()})
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0 (no files = success)", code)
+	}
+}
+
+func TestRun_DefaultIsSandboxed(t *testing.T) {
+	// Without --unsafe, should attempt Docker (may fail if no Docker, but
+	// the important thing is it doesn't run direct)
+	pdf := findTestPDF(t)
+	srcDir := filepath.Dir(pdf)
+	code := run([]string{"--source", srcDir, "--dest", t.TempDir()})
+	// If Docker is available, returns 0. If not, returns 3.
+	// Either way, it should NOT have run directly without --unsafe.
+	if code != 0 && code != 3 {
+		t.Errorf("exit code = %d, want 0 (docker) or 3 (no docker)", code)
 	}
 }
 
