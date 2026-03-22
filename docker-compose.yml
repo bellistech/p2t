@@ -1,0 +1,22 @@
+services:
+  pdf2txt:
+    build: .
+    image: pdf2txt:latest
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: '4'
+          pids: 100
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+    volumes:
+      - ./input:/input:ro
+      - ./output:/output:rw
+    command: ["--source", "/input", "--dest", "/output", "--verbose"]

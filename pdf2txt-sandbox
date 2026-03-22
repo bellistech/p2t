@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# pdf2txt-sandbox — Run pdf2txt in an isolated Docker container
+#
+# Security properties:
+#   - No network access (cannot exfiltrate data or phone home)
+#   - Read-only root filesystem (cannot modify container)
+#   - Input directory mounted read-only (cannot modify source)
+#   - All capabilities dropped (cannot escalate privileges)
+#   - No new privileges (cannot gain caps via setuid)
+#   - Memory/CPU/PID limits (cannot exhaust host resources)
+#   - Container destroyed after run (no persistent compromise)
+#   - tmpfs for /tmp (temp files never hit disk)
+#   - Runs as non-root user inside container
+
+set -euo pipefail
+
+usage() {
+    echo "Usage: pdf2txt-sandbox --source DIR --dest DIR [pdf2txt flags...]"
+    echo ""
+    echo "Runs pdf2txt inside a sandboxed Docker container with:"
+    echo "  - No network access"
+    echo "  - Read-only root filesystem"
+    echo "  - Dropped capabilities"
+    echo "  - Memory/CPU/PID limits"
+    echo "  - Container destroyed after run"
+    echo ""
+    echo "Sandbox options:"
+    echo "  --sandbox-memory LIMIT   Container memory limit (default: 2g)"
+    echo "  --sandbox-cpus LIMIT     Container CPU limit (default: 4)"
+    exit 1
+}
+
+SOURCE=""
+DEST=""
+EXTRA_ARGS=()
+MEMORY_LIMIT="2g"
+CPU_LIMIT="4"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --source) SOURCE="$2"; shift 2 ;;
+        --dest)   DEST="$2"; shift 2 ;;
+        --sandbox-memory) MEMORY_LIMIT="$2"; shift 2 ;;
+        --sandbox-cpus)   CPU_LIMIT="$2"; shift 2 ;;
+        --help|-h) usage ;;
+        *) EXTRA_ARGS+=("$1"); shift ;;
+    esac
+done
+
+[[ -z "$SOURCE" || -z "$DEST" ]] && usage
+
+# Resolve to absolute paths
+SOURCE="$(cd "$SOURCE" && pwd)"
+DEST="$(mkdir -p "$DEST" && cd "$DEST" && pwd)"
+
+exec docker run \
+    --rm \
+    --network=none \
+    --read-only \
+    --cap-drop=ALL \
+    --security-opt=no-new-privileges \
+    --memory="$MEMORY_LIMIT" \
+    --memory-swap="$MEMORY_LIMIT" \
+    --cpus="$CPU_LIMIT" \
+    --pids-limit=100 \
+    --tmpfs /tmp:rw,noexec,nosuid,size=512m \
+    -v "${SOURCE}:/input:ro" \
+    -v "${DEST}:/output:rw" \
+    pdf2txt:latest \
+    --source /input \
+    --dest /output \
+    "${EXTRA_ARGS[@]}"
