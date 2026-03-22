@@ -129,11 +129,11 @@ github.com/unheaded/pdf2txt/internal/pdfutil/extract.go:53.16,55.3 1 1
 github.com/unheaded/pdf2txt/internal/pdfutil/extract.go:57.2,69.34 6 1
 github.com/unheaded/pdf2txt/internal/pdfutil/extract.go:69.34,71.3 1 1
 github.com/unheaded/pdf2txt/internal/pdfutil/extract.go:73.2,73.28 1 1
-github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:16.34,22.2 1 1
-github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:26.55,27.28 1 1
-github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:27.28,29.3 1 1
-github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:32.2,32.45 1 1
-github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:36.45,38.2 1 1
+github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:13.34,19.2 1 1
+github.com/unheaded/pdf2txt/internal/pdfutil/limits.go:22.45,24.2 1 1
+github.com/unheaded/pdf2txt/internal/pdfutil/limits_linux.go:10.55,11.28 1 1
+github.com/unheaded/pdf2txt/internal/pdfutil/limits_linux.go:11.28,13.3 1 1
+github.com/unheaded/pdf2txt/internal/pdfutil/limits_linux.go:14.2,14.45 1 1
 github.com/unheaded/pdf2txt/internal/pdfutil/ocr.go:14.80,15.16 1 1
 github.com/unheaded/pdf2txt/internal/pdfutil/ocr.go:15.16,17.3 1 0
 github.com/unheaded/pdf2txt/internal/pdfutil/ocr.go:18.2,18.19 1 1
