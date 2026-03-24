@@ -2,3 +2,7 @@ bin/
 coverage.out
 *.prof
 .DS_Store
+
+coverage.out
+*.prof
+bin/
