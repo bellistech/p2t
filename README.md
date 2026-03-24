@@ -2,7 +2,7 @@
 
 **High-Performance PDF to Plain Text Converter**
 
-Version 1.0.0 | Go 1.22+ | Zero External Dependencies | MIT License
+Version 1.0.0 | Go 1.24+ | Zero External Dependencies | MIT License
 
 ---
 
@@ -79,14 +79,14 @@ apk add poppler-utils tesseract-ocr tesseract-ocr-data-eng
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| Go | 1.22+ | stdlib only; zero external Go module dependencies |
+| Go | 1.24+ | stdlib only; zero external Go module dependencies |
 
 ## 5. Installation
 
 ### 5.1. Build from Source
 
 ```bash
-git clone https://github.com/bellistech/pdf2txt.git
+git clone https://github.com/unheaded/pdf2txt.git
 cd pdf2txt
 make build                  # Native binary at bin/pdf2txt
 docker build -t pdf2txt .   # Docker image for sandboxed execution

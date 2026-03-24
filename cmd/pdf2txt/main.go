@@ -492,7 +492,7 @@ SEE ALSO
     pdf2txt(1), pdftotext(1), pdfinfo(1), tesseract(1), docker(1)
 
 AUTHOR
-    Stevie Bellis — https://github.com/bellistech/pdf2txt
+    Stevie Bellis — https://github.com/unheaded/pdf2txt
 
 `, version)
 }
