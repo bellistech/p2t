@@ -1,4 +1,4 @@
-.PHONY: test test-race test-coverage bench lint vet build clean
+.PHONY: test test-race test-coverage bench lint vet build clean docker
 
 BINARY := pdf2txt
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -28,3 +28,6 @@ build:
 
 clean:
 	rm -rf bin/ coverage.out
+
+docker:
+	docker build -t pdf2txt:latest .

@@ -13,7 +13,8 @@ import (
 // ScanDirectory finds all PDFs in srcDir and creates Jobs targeting dstDir.
 // Skips symlinks, non-PDF files, hidden files, and files exceeding maxSize.
 // If cleanNames is true, output filenames are sanitized (spaces, parens, duplicates removed).
-func ScanDirectory(srcDir, dstDir string, maxSize int64, cleanNames bool) ([]Job, error) {
+// If skipExisting is true, PDFs whose output .txt already exists are skipped.
+func ScanDirectory(srcDir, dstDir string, maxSize int64, cleanNames, skipExisting bool) ([]Job, error) {
 	srcDir = filepath.Clean(srcDir)
 	dstDir = filepath.Clean(dstDir)
 
@@ -24,7 +25,7 @@ func ScanDirectory(srcDir, dstDir string, maxSize int64, cleanNames bool) ([]Job
 
 	// If srcDir is a single file, treat it directly
 	if !info.IsDir() {
-		return scanSingleFile(srcDir, dstDir, maxSize, cleanNames)
+		return scanSingleFile(srcDir, dstDir, maxSize, cleanNames, skipExisting)
 	}
 
 	var jobs []Job
@@ -62,6 +63,13 @@ func ScanDirectory(srcDir, dstDir string, maxSize int64, cleanNames bool) ([]Job
 			return nil // skip unsafe paths
 		}
 
+		// Skip if output already exists
+		if skipExisting {
+			if _, statErr := os.Stat(outPath); statErr == nil {
+				return nil
+			}
+		}
+
 		jobs = append(jobs, Job{
 			InputPath:  path,
 			OutputPath: outPath,
@@ -82,11 +90,18 @@ func ScanDirectory(srcDir, dstDir string, maxSize int64, cleanNames bool) ([]Job
 	return jobs, nil
 }
 
-func scanSingleFile(path, dstDir string, maxSize int64, cleanNames bool) ([]Job, error) {
+func scanSingleFile(path, dstDir string, maxSize int64, cleanNames, skipExisting bool) ([]Job, error) {
 	srcDir := filepath.Dir(path)
 	outPath, err := sanitizeOutput(path, srcDir, dstDir, cleanNames)
 	if err != nil {
 		return nil, fmt.Errorf("sanitize output path: %w", err)
+	}
+
+	// Skip if output already exists
+	if skipExisting {
+		if _, statErr := os.Stat(outPath); statErr == nil {
+			return []Job{}, nil
+		}
 	}
 
 	return []Job{{

@@ -24,6 +24,7 @@ type Config struct {
 	Version     bool
 	Unsafe        bool     // bypass Docker sandbox, run directly on host
 	PreserveNames bool     // keep original filenames (don't sanitize)
+	SkipExisting  bool     // skip PDFs whose output .txt already exists
 	Files         []string // positional file arguments
 }
 
@@ -70,6 +71,7 @@ func ParseArgs(args []string) (*Config, error) {
 	fs.BoolVar(&cfg.DryRun, "dry-run", false, "List files without processing")
 	fs.BoolVar(&cfg.Unsafe, "unsafe", false, "Bypass Docker sandbox — run directly on host (NOT RECOMMENDED)")
 	fs.BoolVar(&cfg.PreserveNames, "preserve-names", false, "Keep original filenames (default: sanitize spaces, parens, duplicates)")
+	fs.BoolVar(&cfg.SkipExisting, "skip-existing", false, "Skip PDFs whose output .txt already exists")
 	fs.BoolVar(&cfg.Version, "version", false, "Print version and exit")
 
 	if err := fs.Parse(args); err != nil {

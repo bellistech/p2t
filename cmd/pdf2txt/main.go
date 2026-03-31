@@ -119,7 +119,7 @@ func runSandboxed(cfg *config.Config) int {
 		"--memory=2g",
 		"--memory-swap=2g",
 		"--cpus=4",
-		"--pids-limit=100",
+		"--pids-limit=512",
 		"--tmpfs", "/tmp:rw,noexec,nosuid,size=512m",
 		"-v", srcAbs + ":/input:ro",
 		"-v", dstAbs + ":/output:rw",
@@ -160,6 +160,9 @@ func runSandboxed(cfg *config.Config) int {
 	if cfg.PreserveNames {
 		dockerArgs = append(dockerArgs, "--preserve-names")
 	}
+	if cfg.SkipExisting {
+		dockerArgs = append(dockerArgs, "--skip-existing")
+	}
 
 	if cfg.Verbose && !cfg.JSONOutput {
 		fmt.Fprintf(os.Stderr, "Running in Docker sandbox (use --unsafe to bypass)\n")
@@ -172,6 +175,12 @@ func runSandboxed(cfg *config.Config) int {
 
 	if err := cmd.Run(); err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {
+			if exitErr.ExitCode() == 125 {
+				fmt.Fprintln(os.Stderr, "")
+				fmt.Fprintln(os.Stderr, "Hint: The pdf2txt Docker image may not be built yet.")
+				fmt.Fprintln(os.Stderr, "      Run 'make docker' in the pdf2txt source directory to build it,")
+				fmt.Fprintln(os.Stderr, "      or use --unsafe to run directly on the host.")
+			}
 			return exitErr.ExitCode()
 		}
 		fmt.Fprintf(os.Stderr, "Error running Docker: %v\n", err)
@@ -213,12 +222,12 @@ func runDirect(cfg *config.Config) int {
 	var jobs []queue.Job
 	var err error
 	if cfg.SourceDir != "" {
-		jobs, err = queue.ScanDirectory(cfg.SourceDir, cfg.DestDir, cfg.MaxFileSize, cleanNames)
+		jobs, err = queue.ScanDirectory(cfg.SourceDir, cfg.DestDir, cfg.MaxFileSize, cleanNames, cfg.SkipExisting)
 	} else if len(cfg.Files) > 0 {
-		jobs, err = scanFiles(cfg.Files, cfg.DestDir, cfg.MaxFileSize, cleanNames)
+		jobs, err = scanFiles(cfg.Files, cfg.DestDir, cfg.MaxFileSize, cleanNames, cfg.SkipExisting)
 	} else {
 		// Try stdin pipe
-		jobs, err = scanStdin(cfg.DestDir, cfg.MaxFileSize, cleanNames)
+		jobs, err = scanStdin(cfg.DestDir, cfg.MaxFileSize, cleanNames, cfg.SkipExisting)
 	}
 
 	if err != nil {
@@ -317,14 +326,14 @@ func dryRun(jobs []queue.Job, cfg *config.Config) int {
 	return 0
 }
 
-func scanFiles(files []string, dstDir string, maxSize int64, cleanNames bool) ([]queue.Job, error) {
+func scanFiles(files []string, dstDir string, maxSize int64, cleanNames, skipExisting bool) ([]queue.Job, error) {
 	var jobs []queue.Job
 	for _, f := range files {
 		absPath, err := filepath.Abs(f)
 		if err != nil {
 			continue
 		}
-		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize, cleanNames)
+		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize, cleanNames, skipExisting)
 		if err != nil {
 			continue
 		}
@@ -333,7 +342,7 @@ func scanFiles(files []string, dstDir string, maxSize int64, cleanNames bool) ([
 	return jobs, nil
 }
 
-func scanStdin(dstDir string, maxSize int64, cleanNames bool) ([]queue.Job, error) {
+func scanStdin(dstDir string, maxSize int64, cleanNames, skipExisting bool) ([]queue.Job, error) {
 	var jobs []queue.Job
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
@@ -345,7 +354,7 @@ func scanStdin(dstDir string, maxSize int64, cleanNames bool) ([]queue.Job, erro
 		if err != nil {
 			continue
 		}
-		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize, cleanNames)
+		fileJobs, err := queue.ScanDirectory(absPath, dstDir, maxSize, cleanNames, skipExisting)
 		if err != nil {
 			continue
 		}

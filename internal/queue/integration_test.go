@@ -35,7 +35,7 @@ func TestFullPipeline(t *testing.T) {
 	os.WriteFile(filepath.Join(subdir, "deep.pdf"), data, 0644)
 
 	// Scan
-	jobs, err := ScanDirectory(srcDir, dstDir, 1<<30, false)
+	jobs, err := ScanDirectory(srcDir, dstDir, 1<<30, false, false)
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
